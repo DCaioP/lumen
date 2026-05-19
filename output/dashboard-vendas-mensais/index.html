@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Vendas Mensais</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen p-8">
+        <!-- Cabeçalho -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-800">Dashboard de Vendas Mensais</h1>
+            <p class="text-gray-600 mt-2">Análise de faturamento e performance de vendas</p>
+        </div>
+
+        <!-- Status de carregamento -->
+        <div id="status" class="mb-4 p-4 bg-blue-100 text-blue-800 rounded-lg">Carregando dados...</div>
+
+        <!-- KPIs -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <!-- KPI 1: Total de Vendas -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <p class="text-gray-600 text-sm font-medium">Total de Vendas</p>
+                <p class="text-3xl font-bold text-green-600 mt-2" id="kpi-total-vendas">R$ 0</p>
+                <p class="text-gray-500 text-xs mt-2">Últimos 12 meses</p>
+            </div>
+
+            <!-- KPI 2: Quantidade de Notas -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <p class="text-gray-600 text-sm font-medium">Quantidade de Notas</p>
+                <p class="text-3xl font-bold text-blue-600 mt-2" id="kpi-qtd-notas">0</p>
+                <p class="text-gray-500 text-xs mt-2">Documentos emitidos</p>
+            </div>
+
+            <!-- KPI 3: Ticket Médio -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <p class="text-gray-600 text-sm font-medium">Ticket Médio</p>
+                <p class="text-3xl font-bold text-orange-600 mt-2" id="kpi-ticket-medio">R$ 0</p>
+                <p class="text-gray-500 text-xs mt-2">Valor médio por nota</p>
+            </div>
+
+            <!-- KPI 4: Clientes Ativos -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <p class="text-gray-600 text-sm font-medium">Clientes Ativos</p>
+                <p class="text-3xl font-bold text-purple-600 mt-2" id="kpi-clientes-ativos">0</p>
+                <p class="text-gray-500 text-xs mt-2">Clientes com venda</p>
+            </div>
+        </div>
+
+        <!-- Gráfico de Vendas Mensais -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Faturamento Mensal</h2>
+            <div class="h-96">
+                <canvas id="grafico-vendas"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

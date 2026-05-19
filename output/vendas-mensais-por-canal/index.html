@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vendas Mensais por Canal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 font-sans" style="font-family: 'Inter', sans-serif;">
+    <div class="min-h-screen p-6">
+        <!-- Header -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">Vendas por Canal</h1>
+            <p class="text-gray-600">Análise mensal de receita líquida, ticket médio e comparativos</p>
+        </div>
+
+        <!-- Status e Filtros -->
+        <div class="bg-white rounded-lg shadow p-4 mb-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-gray-900">Período e Filtros</h2>
+                <button id="btnCarregar" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium">
+                    Carregar Dados
+                </button>
+            </div>
+            <div id="status" class="text-gray-600 text-sm">Clique em "Carregar Dados" para iniciar</div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-white rounded-lg shadow p-6">
+                <p class="text-gray-600 text-sm font-medium mb-2">Receita Total (Mês)</p>
+                <p id="kpiReceitaTotal" class="text-3xl font-bold text-gray-900">—</p>
+                <p id="kpiReceitaMomGrowth" class="text-xs text-green-600 mt-2">Comparado ao mês anterior</p>
+            </div>
+            <div class="bg-white rounded-lg shadow p-6">
+                <p class="text-gray-600 text-sm font-medium mb-2">Ticket Médio</p>
+                <p id="kpiTicketMedio" class="text-3xl font-bold text-gray-900">—</p>
+                <p id="kpiTicketMomGrowth" class="text-xs text-green-600 mt-2">Variação mês anterior</p>
+            </div>
+            <div class="bg-white rounded-lg shadow p-6">
+                <p class="text-gray-600 text-sm font-medium mb-2">Canais Ativos</p>
+                <p id="kpiCanaisAtivos" class="text-3xl font-bold text-gray-900">—</p>
+                <p class="text-xs text-gray-500 mt-2">Quantidade de canais</p>
+            </div>
+            <div class="bg-white rounded-lg shadow p-6">
+                <p class="text-gray-600 text-sm font-medium mb-2">Quantidade de Notas</p>
+                <p id="kpiNotasEmitidas" class="text-3xl font-bold text-gray-900">—</p>
+                <p class="text-xs text-gray-500 mt-2">Total do mês</p>
+            </div>
+        </div>
+
+        <!-- Gráficos -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <!-- Receita por Canal -->
+            <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Receita Líquida por Canal</h3>
+                <canvas id="chartReceitaCanal"></canvas>
+            </div>
+
+            <!-- Ticket Médio por Canal -->
+            <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="text-lg font-semibold text-gray-900 mb-4">Ticket Médio por Canal</h3>
+                <canvas id="chartTicketCanal"></canvas>
+            </div>
+        </div>
+
+        <!-- Comparativo Mês-a-Mês -->
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-4">Receita Mensais - Comparativo</h3>
+            <canvas id="chartMesaMes"></canvas>
+        </div>
+
+        <!-- Tabela de Detalhes -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <h3 class="text-lg font-semibold text-gray-900 mb-4">Detalhes por Canal</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-50 border-b">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-gray-700 font-medium">Canal</th>
+                            <th class="px-6 py-3 text-right text-gray-700 font-medium">Receita Líquida</th>
+                            <th class="px-6 py-3 text-right text-gray-700 font-medium">Ticket Médio</th>
+                            <th class="px-6 py-3 text-right text-gray-700 font-medium">Quantidade de Notas</th>
+                            <th class="px-6 py-3 text-right text-gray-700 font-medium">% do Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y">
+                        <tr>
+                            <td colspan="5" class="px-6 py-4 text-center text-gray-500">Carregando...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

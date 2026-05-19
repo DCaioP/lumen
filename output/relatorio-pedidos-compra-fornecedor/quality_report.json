@@ -1,0 +1,42 @@
+{
+  "project_name": "relatorio-pedidos-compra-fornecedor",
+  "score": 95,
+  "passed": true,
+  "issues": [],
+  "warnings": [
+    {
+      "file": "<backend>",
+      "severity": "warning",
+      "code": "cross.endpoint_unused",
+      "message": "endpoints declarados sem consumidor no frontend: ['/api/saude']"
+    }
+  ],
+  "checks_run": [
+    "structure.schema",
+    "path.safety::index.html",
+    "html.parse::index.html",
+    "path.safety::script.js",
+    "js.basic::script.js",
+    "path.safety::backend/main.py",
+    "py.syntax::backend/main.py",
+    "py.endpoints::backend/main.py::2",
+    "sql.basic::backend/main.py",
+    "sql.basic::backend/main.py",
+    "path.safety::backend/pyproject.toml",
+    "path.safety::backend/requirements.txt",
+    "path.safety::backend/.env.example",
+    "path.safety::backend/README.md",
+    "cross.endpoint_consistency",
+    "dashboard.completeness",
+    "rules.db_integration"
+  ],
+  "llm": {
+    "provider": "anthropic",
+    "model": "claude-haiku-4-5",
+    "tokens_in": 2380,
+    "tokens_out": 6394,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "agent_md_hash": "cf489842b151dd9f30fe01ca8cbcd79eb644b907db4f9aaa436c3ad9f11531dc"
+}

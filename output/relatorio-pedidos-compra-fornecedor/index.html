@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatório de Pedidos de Compra</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mx-auto max-w-7xl">
+        <!-- Cabeçalho -->
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">📊 Relatório de Pedidos de Compra</h1>
+            <p class="text-gray-600">Últimos 6 meses por fornecedor (dados do Protheus)</p>
+        </div>
+
+        <!-- Status de Carregamento -->
+        <div id="loading" class="bg-blue-100 border border-blue-400 text-blue-700 px-4 py-3 rounded mb-6">
+            <p class="font-semibold">⏳ Carregando dados do banco de dados...</p>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6" id="kpiContainer" style="display: none;">
+            <div class="bg-white rounded-lg shadow-lg p-4">
+                <p class="text-gray-600 text-sm font-semibold">Total de Pedidos</p>
+                <h2 class="text-3xl font-bold text-blue-600" id="totalPedidos">0</h2>
+            </div>
+            <div class="bg-white rounded-lg shadow-lg p-4">
+                <p class="text-gray-600 text-sm font-semibold">Valor Total (R$)</p>
+                <h2 class="text-2xl font-bold text-green-600" id="valorTotal">R$ 0,00</h2>
+            </div>
+            <div class="bg-white rounded-lg shadow-lg p-4">
+                <p class="text-gray-600 text-sm font-semibold">Quantidade de Fornecedores</p>
+                <h2 class="text-3xl font-bold text-purple-600" id="totalFornecedores">0</h2>
+            </div>
+        </div>
+
+        <!-- Filtros -->
+        <div class="bg-white rounded-lg shadow-lg p-4 mb-6" id="filtrosContainer" style="display: none;">
+            <label class="block text-gray-700 font-semibold mb-2">Filtrar por Fornecedor:</label>
+            <select id="filtroFornecedor" class="w-full md:w-64 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Todos os Fornecedores</option>
+            </select>
+        </div>
+
+        <!-- Gráficos -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" id="chartsContainer" style="display: none;">
+            <!-- Gráfico de Barras -->
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">Pedidos por Fornecedor</h3>
+                <canvas id="chartBarras"></canvas>
+            </div>
+
+            <!-- Gráfico de Pizza -->
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">Distribuição de Valores</h3>
+                <canvas id="chartPizza"></canvas>
+            </div>
+        </div>
+
+        <!-- Tabela de Detalhes -->
+        <div class="bg-white rounded-lg shadow-lg p-6" id="tabelaContainer" style="display: none;">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">Detalhes dos Pedidos</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-100 border-b-2 border-gray-300">
+                        <tr>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">Número do Pedido</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">Fornecedor</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">Código Fornecedor</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700">Data Emissão</th>
+                            <th class="px-4 py-2 text-right font-semibold text-gray-700">Valor (R$)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaPedidos" class="divide-y divide-gray-200">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Rodapé -->
+        <div class="bg-white rounded-lg shadow-lg p-4 mt-6 text-center text-gray-600 text-sm">
+            <p>Dados extraídos do Protheus | Última atualização: <span id="dataAtualizacao">--:--</span></p>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
