@@ -1,0 +1,175 @@
+/* ============================================================
+   PRISMA DESIGN SYSTEM — DESIGN TOKENS
+   Kromos Group · v1.0 · 2026
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  /* ---------- CORE BRAND — Prisma heat spectrum ----------
+     Refractamos a luz do laranja Kromos: do âmbar quente ao carvão em brasa.
+     Nenhum magenta/violeta — só a família quente (amarelo → laranja → vermelho alaranjado).
+  */
+  --prisma-orange: #fe5000;        /* primário · Kromos signature */
+  --prisma-orange-hover: #e64800;
+  --prisma-orange-glow: rgba(254, 80, 0, 0.15);
+  --prisma-ember: #b43c0e;         /* vermelho alaranjado / dobra escura do logo */
+  --prisma-ember-deep: #8a2d07;    /* brasa sombria · para degradés */
+  --prisma-sun: #ffb800;           /* amarelo âmbar · destaques */
+  --prisma-sun-soft: #ffd166;      /* amarelo claro · glows */
+
+  /* ---------- NEUTRALS (LIGHT) ---------- */
+  --bg: #f8f9fa;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --surface-hover: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-main: #1e293b;
+  --text-sec: #64748b;
+  --text-muted: #94a3b8;
+
+  /* ---------- SEMANTIC ---------- */
+  --primary: var(--prisma-orange);
+  --primary-hover: var(--prisma-orange-hover);
+  --primary-glow: var(--prisma-orange-glow);
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #3b82f6;
+
+  /* ---------- SCHEMA ACCENTS (Kromos DB schemas) ---------- */
+  --schema-geral: #64748b;       /* slate */
+  --schema-acesso: #6366f1;      /* indigo */
+  --schema-estoque: #0ea5e9;     /* sky */
+  --schema-fiscal: #eab308;      /* amber */
+  --schema-arte: #ec4899;        /* pink */
+  --schema-analise: #10b981;     /* emerald */
+
+  /* ---------- ATMOSPHERE ---------- */
+  --orb-1: rgba(254, 80, 0, 0.2);
+  --orb-2: rgba(180, 60, 14, 0.18);
+  --orb-3: rgba(255, 184, 0, 0.18);
+
+  /* ---------- TYPE ---------- */
+  --font-sans: 'Outfit', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* ---------- RADIUS ---------- */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-pill: 9999px;
+
+  /* ---------- SHADOWS ---------- */
+  --shadow-card: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  --shadow-md: 0 10px 20px -5px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 20px 40px -10px rgba(0, 0, 0, 0.15);
+  --shadow-glow: 0 10px 30px -5px var(--primary-glow);
+
+  /* ---------- SPACING ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---------- MOTION ----------
+     Motion tokens: pair an ease with a dur by intent.
+     - ease-smooth : emphasized out (entries, reveals)         — pairs with --dur / --dur-slow
+     - ease-quick  : standard / micro-interactions             — pairs with --dur-fast
+     - ease-bounce : playful overshoot (badges, toasts)        — pairs with --dur
+     - ease-swift  : emphasized in-out (layout shifts)         — pairs with --dur / --dur-slow
+     - ease-spring : slight overshoot (buttons, pops)          — pairs with --dur
+  */
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-quick: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ease-swift: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-instant: 80ms;
+  --dur-fast: 150ms;
+  --dur: 300ms;
+  --dur-slow: 600ms;
+  --dur-ambient: 1200ms;
+  /* aliases used across arch & omni */
+  --ease-out: var(--ease-smooth);
+  --dur-base: var(--dur);
+}
+
+/* ---------- DARK ---------- */
+[data-theme="dark"] {
+  --bg: #09090b;
+  --surface: rgba(24, 24, 27, 0.7);
+  --surface-2: #18181b;
+  --surface-hover: #27272a;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --text-main: #fafafa;
+  --text-sec: #a1a1aa;
+  --text-muted: #71717a;
+
+  --primary-glow: rgba(254, 80, 0, 0.4);
+  --orb-1: rgba(254, 80, 0, 0.4);
+  --orb-2: rgba(180, 60, 14, 0.3);
+  --orb-3: rgba(255, 184, 0, 0.25);
+
+  --shadow-card: 0 10px 30px -5px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 10px 30px -5px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 20px 40px -10px rgba(0, 0, 0, 0.7);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { font-family: var(--font-sans); color: var(--text-main); background: var(--bg); }
+
+.font-display { font-family: var(--font-display); letter-spacing: -0.5px; }
+.font-mono { font-family: var(--font-mono); }
+
+/* ============================================================
+   MOTION PRIMITIVES · reusable keyframes
+   Pair with --ease-* and --dur-* tokens.
+   Respects prefers-reduced-motion: tune down to near-instant.
+   ============================================================ */
+
+/* Entries */
+@keyframes pr-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pr-rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pr-drop-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pr-slide-in-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes pr-slide-in-right { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes pr-scale-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+
+/* Ambient loops */
+@keyframes pr-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+@keyframes pr-float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes pr-pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 var(--primary-glow); } 50% { box-shadow: 0 0 0 6px transparent; } }
+
+/* Feedback */
+@keyframes pr-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes pr-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes pr-spin { to { transform: rotate(360deg); } }
+
+/* Utility classes */
+.motion-fade-in   { animation: pr-fade-in var(--dur) var(--ease-smooth) both; }
+.motion-rise-in   { animation: pr-rise-in var(--dur) var(--ease-smooth) both; }
+.motion-drop-in   { animation: pr-drop-in var(--dur) var(--ease-smooth) both; }
+.motion-scale-in  { animation: pr-scale-in var(--dur) var(--ease-spring) both; }
+.motion-breathe   { animation: pr-breathe var(--dur-ambient) var(--ease-smooth) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

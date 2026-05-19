@@ -1,0 +1,18 @@
+/* ============================================================
+   LUMEN — Prisma Design System (entrypoint global)
+   tokens.css define os --vars, lumen-styles é a folha de
+   componentes, phosphor-icons traz a font-icon usada nos
+   <Icon name="..." />.
+   ============================================================ */
+
+@import "./styles-tokens.css";
+@import "./styles-phosphor.css";
+@import "./styles-lumen.css";
+
+/* React mount fills the viewport so atmosphere & app-shell can
+   anchor against html/body without weird gaps. */
+html,
+body,
+#root {
+  min-height: 100%;
+}
