@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatório Pedidos x Notas - Protheus</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+    <div class="mx-auto p-6 max-w-7xl">
+        <header class="mb-8">
+            <h1 class="font-semibold text-3xl">Relação Pedido de Compras x Notas de Entrada</h1>
+            <p class="mt-2 text-slate-600">Relatório Protheus com KPI de cobertura de notas de entrada e análise de valores por fornecedor.</p>
+        </header>
+
+        <div id="cards" class="gap-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 mb-8"></div>
+
+        <section class="gap-6 grid grid-cols-1 xl:grid-cols-2 mb-8">
+            <div class="bg-white shadow-sm p-6 rounded-3xl">
+                <h2 class="mb-4 font-semibold text-xl">Top Fornecedores por Valor de Pedido</h2>
+                <canvas id="fornecedoresChart" height="300"></canvas>
+            </div>
+            <div class="bg-white shadow-sm p-6 rounded-3xl">
+                <h2 class="mb-4 font-semibold text-xl">Pedidos x Notas por Período</h2>
+                <canvas id="periodoChart" height="300"></canvas>
+            </div>
+        </section>
+
+        <section class="bg-white shadow-sm p-6 rounded-3xl">
+            <div class="flex sm:flex-row flex-col sm:justify-between sm:items-center gap-3 mb-4">
+                <div>
+                    <h2 class="font-semibold text-xl">Detalhes de relação</h2>
+                    <p class="text-slate-500 text-sm">Os dados são carregados diretamente do backend Protheus.</p>
+                </div>
+                <span id="ultima-atualizacao" class="text-slate-500 text-sm"></span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="divide-y divide-slate-200 min-w-full text-left">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th class="px-4 py-3 text-slate-600">Mês</th>
+                            <th class="px-4 py-3 text-slate-600">Fornecedor</th>
+                            <th class="px-4 py-3 text-slate-600">Pedidos</th>
+                            <th class="px-4 py-3 text-slate-600">Notas</th>
+                            <th class="px-4 py-3 text-slate-600">Valor Pedidos</th>
+                            <th class="px-4 py-3 text-slate-600">Valor Notas</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailsTable" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

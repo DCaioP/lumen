@@ -1,0 +1,23 @@
+:root {
+  color-scheme: light;
+}
+
+body {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+td,
+th {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  #cards {
+    grid-template-columns: 1fr;
+  }
+}

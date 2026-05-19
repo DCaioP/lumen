@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "dashboard-pedidos-notas-backend"
+version = "0.1.0"
+description = "Backend FastAPI para relatório de pedidos de compra e notas de entrada do Protheus."
+authors = ["Lumen Agent <lumen@local>"]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.100.0"
+uvicorn = "^0.22.0"
+pandas = "^2.0.0"
+sqlalchemy = "^2.0.0"
+python-dotenv = "^1.0.0"
+oracledb = "^1.3.0"
+pyodbc = "^4.0.0"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
