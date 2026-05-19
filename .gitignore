@@ -1,0 +1,34 @@
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Env / secrets ---
+.env
+.env.local
+*.pem
+
+# --- Lumen runtime ---
+lumen.db
+lumen.db-*
+
+# --- Generated dashboards artifacts ---
+output/*/backend/__pycache__/
+
+# --- Frontend ---
+web/node_modules/
+web/dist/
+web/.vite/
+web/*.log
+*.tsbuildinfo
+
+# --- IDE ---
+.idea/
+*.swp
+.DS_Store
+.vscode
