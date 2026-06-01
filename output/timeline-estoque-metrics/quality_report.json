@@ -1,0 +1,26 @@
+{
+  "project_name": "timeline-estoque-metrics",
+  "score": 100,
+  "passed": true,
+  "issues": [],
+  "warnings": [],
+  "checks_run": [
+    "structure.schema",
+    "path.safety::index.html",
+    "html.parse::index.html",
+    "path.safety::script.js",
+    "js.basic::script.js",
+    "cross.endpoint_consistency",
+    "dashboard.completeness",
+    "rules.db_integration"
+  ],
+  "llm": {
+    "provider": "anthropic",
+    "model": "claude-haiku-4-5",
+    "tokens_in": 3435,
+    "tokens_out": 5471,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "agent_md_hash": "b7c10f1737a8f0858421554fa94efffa4a7523e4445a6a7d1feb7bc4f7fd57c1"
+}

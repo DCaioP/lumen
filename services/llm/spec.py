@@ -64,3 +64,46 @@ class GenerationResult(BaseModel):
     """Retorno padronizado do provider para o engine consumir."""
     spec: DashboardSpec
     usage: LLMUsage
+
+
+class QueryPlan(BaseModel):
+    """
+    Uma única SELECT proposta pelo LLM antes da geração do dashboard.
+    Validada executando contra o banco com row limit.
+    """
+    source: str = Field(..., description="'protheus' (Oracle) ou 'metrics' (SQL Server)")
+    purpose: str = Field(..., description="Por que essa query, em pt-BR curto")
+    sql: str = Field(..., description="SELECT completo (sem ; final, single statement)")
+
+    @field_validator("source")
+    @classmethod
+    def _check_source(cls, v: str) -> str:
+        if v not in ("protheus", "metrics"):
+            raise ValueError(f"source inválido: {v}")
+        return v
+
+
+class QueryPlanResult(BaseModel):
+    """Lista de queries propostas + métricas do call do LLM."""
+    queries: list[QueryPlan]
+    usage: LLMUsage
+
+
+class AnalysisBrief(BaseModel):
+    """Uma análise sugerida pela LLM para uma tabela específica."""
+    id: str = Field(..., description="kebab-case curto (ex.: 'ranking-vendedores').")
+    title: str = Field(..., description="Título legível em pt-BR (até ~6 palavras).")
+    hint: str = Field("", description="1 frase descrevendo o que essa análise vai mostrar.")
+
+
+class TableBrief(BaseModel):
+    """Resumo + análises propostas para uma tabela."""
+    table: str
+    summary: str = Field(..., description="1-2 frases sobre o que a tabela armazena.")
+    analyses: list[AnalysisBrief] = Field(default_factory=list)
+
+
+class TableBriefsResult(BaseModel):
+    """Saída de describe_tables: briefs por tabela + métricas do call."""
+    briefs: list[TableBrief]
+    usage: LLMUsage

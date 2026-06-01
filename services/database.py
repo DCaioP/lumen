@@ -1,8 +1,10 @@
-import pandas as pd
-import urllib
-from sqlalchemy import create_engine, text, exc
 import os
+import time
+import urllib
+
+import pandas as pd
 from dotenv import load_dotenv
+from sqlalchemy import create_engine, exc, text
 
 from services.logging_setup import get_logger
 
@@ -12,6 +14,26 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 log = get_logger(__name__)
 
 _engines_cache = {}
+
+# Quanto esperar pelo TCP handshake antes de desistir de uma nova conexão Oracle.
+ORACLE_TCP_CONNECT_TIMEOUT = int(os.getenv("ORACLE_TCP_CONNECT_TIMEOUT", "5"))
+# Recicla conexões idle no pool após N segundos. Evita reaproveitar socket morto.
+POOL_RECYCLE_SECONDS = int(os.getenv("LUMEN_DB_POOL_RECYCLE", "900"))
+# Tentativas extras para erros transitórios (timeout / conexão derrubada).
+TRANSIENT_RETRIES = int(os.getenv("LUMEN_DB_TRANSIENT_RETRIES", "1"))
+
+
+def _is_transient(error: BaseException) -> bool:
+    """Heurística: timeout TCP, conexão fechada/resetada — vale a pena retentar."""
+    msg = str(error).lower()
+    return (
+        "timed out" in msg
+        or "timeout" in msg
+        or "dpy-6005" in msg  # oracledb: cannot connect to database
+        or "dpy-4011" in msg  # oracledb: connection lost
+        or "10054" in msg     # WinSock: connection reset by peer
+        or "08s01" in msg     # ODBC: communication link failure
+    )
 
 
 def _criar_engine_oracle(env: str):
@@ -33,7 +55,12 @@ def _criar_engine_oracle(env: str):
 
     connection_string = f"oracle+oracledb://{user}:{password_encoded}@{host}:{port}/?service_name={service_name}"
 
-    return create_engine(connection_string)
+    return create_engine(
+        connection_string,
+        pool_pre_ping=True,
+        pool_recycle=POOL_RECYCLE_SECONDS,
+        connect_args={"tcp_connect_timeout": ORACLE_TCP_CONNECT_TIMEOUT},
+    )
 
 
 def _criar_engine_sqlserver(env: str):
@@ -60,7 +87,11 @@ def _criar_engine_sqlserver(env: str):
 
     connection_string = f"mssql+pyodbc://{user}:{password_encoded}@{host}:{port}/{db}?driver={driver}"
 
-    return create_engine(connection_string)
+    return create_engine(
+        connection_string,
+        pool_pre_ping=True,
+        pool_recycle=POOL_RECYCLE_SECONDS,
+    )
 
 
 def get_engine(db_type: str, env: str = 'PROD'):
@@ -82,77 +113,102 @@ def consultar_protheus(query: str, env: str = 'PROD') -> pd.DataFrame:
     """
     Executa uma query no banco Oracle (Protheus).
     O Schema é definido pela variável de ambiente ORACLE_SCHEME.
+
+    Faz retry curto em erros transitórios (timeout/conexão derrubada). Se
+    esgotar as tentativas, propaga o erro — o caller (`/api/data/query` etc.)
+    consegue retornar 502 em vez de um DF vazio que parece "0 linhas".
     """
     oracle_schema = os.getenv('ORACLE_SCHEME')
 
     engine = get_engine('oracle', env)
 
-    try:
-        with engine.connect() as conn:
-            conn.execute(text(f"ALTER SESSION SET CURRENT_SCHEMA = {oracle_schema}"))
+    last_error: BaseException | None = None
+    for attempt in range(TRANSIENT_RETRIES + 1):
+        try:
+            with engine.connect() as conn:
+                conn.execute(text(f"ALTER SESSION SET CURRENT_SCHEMA = {oracle_schema}"))
+                df = pd.read_sql(text(query), con=conn)
+            return df
+        except exc.SQLAlchemyError as e:
+            last_error = e
+            transient = _is_transient(e)
+            log.error("db.oracle.query_failed", extra={
+                "env": env,
+                "attempt": attempt + 1,
+                "transient": transient,
+                "error": str(e),
+            })
+            if not transient or attempt >= TRANSIENT_RETRIES:
+                raise
+            time.sleep(0.5 * (attempt + 1))  # backoff curto: 0.5s, 1.0s, ...
 
-            df = pd.read_sql(text(query), con=conn)
-        return df
-    except exc.SQLAlchemyError as e:
-        log.error("db.oracle.query_failed", extra={"env": env, "error": str(e)})
-        return pd.DataFrame()
+    # Inalcançável: o loop sempre retorna ou levanta. Defensivo.
+    assert last_error is not None
+    raise last_error
+
+
+def _consultar_metrics_once(query: str, env: str) -> pd.DataFrame:
+    """
+    Uma tentativa contra SQL Server. Tenta primeiro `pd.read_sql`; se falhar
+    por encoding/decodificação, refaz linha-a-linha com tratamento defensivo
+    de bytes. Erros de conexão (timeout etc.) sobem para o caller decidir
+    retry. Retorna DF com 0 linhas só quando o banco respondeu sem linhas.
+    """
+    engine = get_engine('sqlserver', env)
+    with engine.connect() as conn:
+        try:
+            return pd.read_sql(text(query), con=conn)
+        except exc.SQLAlchemyError:
+            # Falha de conexão / SQL inválido — propaga sem fallback.
+            raise
+        except Exception as first_error:
+            # Tipicamente UnicodeDecodeError do pyodbc/pandas.
+            log.warning("db.sqlserver.attempt_1_failed",
+                        extra={"env": env, "error_type": type(first_error).__name__})
+
+            result_proxy = conn.execute(text(query))
+            columns = [col for col in result_proxy.keys()]
+            rows = []
+            for row in result_proxy:
+                cleaned_row = {}
+                for i, col_name in enumerate(columns):
+                    value = row[i]
+                    if isinstance(value, bytes):
+                        try:
+                            cleaned_row[col_name] = value.decode('utf-8', errors='replace')
+                        except Exception:
+                            cleaned_row[col_name] = str(value)
+                    else:
+                        cleaned_row[col_name] = value
+                rows.append(cleaned_row)
+            return pd.DataFrame(rows, columns=columns)
 
 
 def consultar_metrics(query: str, env: str = 'PROD') -> pd.DataFrame:
     """
-    Executa uma query no banco MS SQL Server (Metrics).
-    Usa tratamento agressivo de encoding para evitar erros de decodificação.
+    Executa uma query no SQL Server (Metrics) com fallback de encoding e
+    retry curto em erros transitórios. Se esgotar tentativas, propaga.
     """
-    engine = get_engine('sqlserver', env)
+    last_error: BaseException | None = None
+    for attempt in range(TRANSIENT_RETRIES + 1):
+        try:
+            return _consultar_metrics_once(query, env)
+        except exc.SQLAlchemyError as e:
+            last_error = e
+            transient = _is_transient(e)
+            log.error("db.sqlserver.query_failed", extra={
+                "env": env,
+                "attempt": attempt + 1,
+                "transient": transient,
+                "error_type": type(e).__name__,
+                "error": str(e)[:200],
+            })
+            if not transient or attempt >= TRANSIENT_RETRIES:
+                raise
+            time.sleep(0.5 * (attempt + 1))
 
-    try:
-        with engine.connect() as conn:
-            # Tenta primeira opção: sem tratamento especial
-            try:
-                df = pd.read_sql(text(query), con=conn)
-                return df
-            except Exception as first_error:
-                log.warning("db.sqlserver.attempt_1_failed",
-                            extra={"env": env, "error_type": type(first_error).__name__})
-
-                # Abordagem 2: Processar linha por linha com tratamento de encoding
-                try:
-                    result_proxy = conn.execute(text(query))
-                    rows = []
-                    columns = [col for col in result_proxy.keys()]
-
-                    for row in result_proxy:
-                        cleaned_row = {}
-                        for i, col_name in enumerate(columns):
-                            value = row[i]
-                            # Trata cada valor individualmente
-                            if isinstance(value, bytes):
-                                try:
-                                    cleaned_row[col_name] = value.decode('utf-8', errors='replace')
-                                except:
-                                    cleaned_row[col_name] = str(value)
-                            else:
-                                cleaned_row[col_name] = value
-                        rows.append(cleaned_row)
-
-                    if rows:
-                        df = pd.DataFrame(rows)
-                        return df
-                    else:
-                        return pd.DataFrame()
-
-                except Exception as second_error:
-                    log.error("db.sqlserver.attempt_2_failed", extra={
-                        "env": env,
-                        "error_type": type(second_error).__name__,
-                        "error": str(second_error)[:200],
-                    })
-                    return pd.DataFrame()
-
-    except Exception as e:
-        log.error("db.sqlserver.query_failed",
-                  extra={"env": env, "error_type": type(e).__name__})
-        return pd.DataFrame()
+    assert last_error is not None
+    raise last_error
 
 
 def testar_conexoes():

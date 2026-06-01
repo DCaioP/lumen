@@ -1,5 +1,5 @@
 """
-Persistência leve de gerações em SQLite.
+Persistência de gerações via SQLAlchemy.
 
 Tabela única `generations` com:
   - id, prompt, prompt_hash (sha256 do prompt+provider+agent_md_hash) — dedup
@@ -8,8 +8,13 @@ Tabela única `generations` com:
   - tokens_in, tokens_out, cache_read_tokens, cache_write_tokens
   - created_at
 
-SQLAlchemy 2.0 estilo declarativo. O arquivo fica em `lumen.db` na raiz por
-padrão (configurável via env `LUMEN_DB_PATH`).
+Backend padrão: SQLite local em `lumen.db` (configurável via `LUMEN_DB_PATH`).
+Para histórico compartilhado entre vários usuários/máquinas, defina
+`LUMEN_DATABASE_URL` com qualquer URL SQLAlchemy — ex.:
+  mssql+pyodbc://user:pass@host:port/LumenHistory?driver=ODBC+Driver+17+for+SQL+Server
+  postgresql+psycopg://user:pass@host/lumen
+  sqlite:////mnt/shared/lumen.db
+Quando setado, sobrepõe o SQLite local. O schema é criado automaticamente.
 """
 
 from __future__ import annotations
@@ -51,13 +56,25 @@ def _db_path() -> Path:
     return Path(os.getenv("LUMEN_DB_PATH", "lumen.db"))
 
 
+def _database_url() -> str:
+    """
+    Resolve a URL do SQLAlchemy.
+      1) `LUMEN_DATABASE_URL` — usado direto se presente (qualquer dialeto).
+      2) Fallback: SQLite local apontado por `LUMEN_DB_PATH`.
+    """
+    url = os.getenv("LUMEN_DATABASE_URL")
+    if url:
+        return url
+    return f"sqlite:///{_db_path()}"
+
+
 _engine = None
 
 
 def get_engine():
     global _engine
     if _engine is None:
-        _engine = create_engine(f"sqlite:///{_db_path()}", future=True)
+        _engine = create_engine(_database_url(), future=True)
         Base.metadata.create_all(_engine)
     return _engine
 

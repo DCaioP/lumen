@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Relatório de Estoque & Timeline</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-gray-50">
+  <div class="min-h-screen p-6">
+    <!-- Header -->
+    <div class="mb-8">
+      <h1 class="text-4xl font-bold text-gray-900">Relatório de Estoque</h1>
+      <p class="text-gray-600 mt-2">Análise de itens em estoque e timeline de cadastros</p>
+    </div>
+
+    <!-- Status de Carregamento -->
+    <div id="status" class="mb-6 p-4 bg-blue-100 text-blue-800 rounded-lg">
+      Carregando dados...
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+      <div class="bg-white p-6 rounded-lg shadow">
+        <p class="text-gray-600 text-sm font-semibold">Total de Itens</p>
+        <p class="text-3xl font-bold text-blue-600 mt-2" id="kpi-total-itens">0</p>
+      </div>
+      <div class="bg-white p-6 rounded-lg shadow">
+        <p class="text-gray-600 text-sm font-semibold">Quantidade Total em Estoque</p>
+        <p class="text-3xl font-bold text-green-600 mt-2" id="kpi-qtd-total">0</p>
+      </div>
+      <div class="bg-white p-6 rounded-lg shadow">
+        <p class="text-gray-600 text-sm font-semibold">Valor Total em Estoque</p>
+        <p class="text-3xl font-bold text-purple-600 mt-2" id="kpi-valor-total">R$ 0,00</p>
+      </div>
+      <div class="bg-white p-6 rounded-lg shadow">
+        <p class="text-gray-600 text-sm font-semibold">Grupos de Produtos</p>
+        <p class="text-3xl font-bold text-orange-600 mt-2" id="kpi-grupos">0</p>
+      </div>
+    </div>
+
+    <!-- Gráficos -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+      <!-- Gráfico de Estoque por Grupo -->
+      <div class="bg-white p-6 rounded-lg shadow">
+        <h2 class="text-xl font-bold text-gray-900 mb-4">Estoque por Grupo de Produtos</h2>
+        <canvas id="chartGrupo"></canvas>
+      </div>
+
+      <!-- Gráfico de Timeline de Cadastros -->
+      <div class="bg-white p-6 rounded-lg shadow">
+        <h2 class="text-xl font-bold text-gray-900 mb-4">Timeline de Cadastros (últimos 12 meses)</h2>
+        <canvas id="chartTimeline"></canvas>
+      </div>
+    </div>
+
+    <!-- Tabela de Itens -->
+    <div class="bg-white p-6 rounded-lg shadow">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-xl font-bold text-gray-900">Relação de Itens em Estoque</h2>
+        <input type="text" id="filtroTabela" placeholder="Filtrar por código ou descrição..." class="px-4 py-2 border border-gray-300 rounded-lg">
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="bg-gray-100 border-b border-gray-300">
+              <th class="px-4 py-3 text-left font-semibold text-gray-700">Código</th>
+              <th class="px-4 py-3 text-left font-semibold text-gray-700">Descrição</th>
+              <th class="px-4 py-3 text-left font-semibold text-gray-700">Grupo</th>
+              <th class="px-4 py-3 text-left font-semibold text-gray-700">UM</th>
+              <th class="px-4 py-3 text-right font-semibold text-gray-700">Quantidade</th>
+              <th class="px-4 py-3 text-right font-semibold text-gray-700">Valor Total</th>
+            </tr>
+          </thead>
+          <tbody id="tabelaCorpo">
+            <tr><td colspan="6" class="px-4 py-3 text-center text-gray-500">Carregando itens...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="infoPaginacao" class="text-gray-600 text-xs mt-4"></p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

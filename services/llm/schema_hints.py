@@ -25,45 +25,74 @@ import re
 from typing import Iterable
 
 
-# Catálogo curado: assunto -> (tabela, descrição, colunas-chave).
-# Mantenha enxuto. Adicione apenas quando for usado de fato pelos prompts.
-_CATALOG: dict[str, list[tuple[str, str, list[str]]]] = {
+# Catálogo curado: assunto -> (tabela, descrição, colunas-chave, use_case).
+# `use_case` é a explicação em linguagem simples que aparece pro usuário final
+# na UI de validação. Mantenha curto (1 frase) e didático.
+_CATALOG: dict[str, list[tuple[str, str, list[str], str]]] = {
     "vendas": [
-        ("SF2010", "Notas Fiscais de Saída", ["F2_FILIAL", "F2_DOC", "F2_EMISSAO", "F2_VALBRUT", "F2_CLIENTE"]),
-        ("SD2010", "Itens das NFs de Saída", ["D2_FILIAL", "D2_DOC", "D2_COD", "D2_QUANT", "D2_TOTAL"]),
+        ("SF2010", "Notas Fiscais de Saída",
+         ["F2_FILIAL", "F2_DOC", "F2_EMISSAO", "F2_VALBRUT", "F2_CLIENTE"],
+         "Faturamento e receita por período, cliente ou filial — fonte de 'quanto vendi'."),
+        ("SD2010", "Itens das NFs de Saída",
+         ["D2_FILIAL", "D2_DOC", "D2_COD", "D2_QUANT", "D2_TOTAL"],
+         "Detalhe por produto vendido — quantidades e valores por SKU."),
     ],
     "pedidos": [
-        ("SC5010", "Pedidos de Venda (cabeçalho)", ["C5_FILIAL", "C5_NUM", "C5_EMISSAO", "C5_CLIENTE", "C5_VEND1"]),
-        ("SC6010", "Itens de Pedidos de Venda", ["C6_FILIAL", "C6_NUM", "C6_PRODUTO", "C6_QTDVEN", "C6_VALOR"]),
+        ("SC5010", "Pedidos de Venda (cabeçalho)",
+         ["C5_FILIAL", "C5_NUM", "C5_EMISSAO", "C5_CLIENTE", "C5_VEND1"],
+         "Pedidos antes de virar nota — funil comercial e vendedor responsável."),
+        ("SC6010", "Itens de Pedidos de Venda",
+         ["C6_FILIAL", "C6_NUM", "C6_PRODUTO", "C6_QTDVEN", "C6_VALOR"],
+         "Detalhe linha-a-linha de cada pedido (produto, quantidade pedida, valor)."),
     ],
     "compras": [
-        ("SC7010", "Pedidos de Compra", ["C7_FILIAL", "C7_NUM", "C7_FORNECE", "C7_EMISSAO", "C7_TOTAL"]),
-        ("SD1010", "Itens de NF de Entrada", ["D1_FILIAL", "D1_DOC", "D1_COD", "D1_QUANT", "D1_TOTAL"]),
+        ("SC7010", "Pedidos de Compra",
+         ["C7_FILIAL", "C7_NUM", "C7_FORNECE", "C7_EMISSAO", "C7_TOTAL"],
+         "O que foi comprado de cada fornecedor — volume e valor por OC."),
+        ("SD1010", "Itens de NF de Entrada",
+         ["D1_FILIAL", "D1_DOC", "D1_COD", "D1_QUANT", "D1_TOTAL"],
+         "Produtos efetivamente recebidos (NF de entrada) — base pra giro de estoque."),
     ],
     "notas": [
-        ("SF1010", "NFs de Entrada (cabeçalho)", ["F1_FILIAL", "F1_DOC", "F1_EMISSAO", "F1_FORNECE", "F1_VALBRUT"]),
-        ("SF2010", "NFs de Saída (cabeçalho)", ["F2_FILIAL", "F2_DOC", "F2_EMISSAO", "F2_CLIENTE", "F2_VALBRUT"]),
+        ("SF1010", "NFs de Entrada (cabeçalho)",
+         ["F1_FILIAL", "F1_DOC", "F1_EMISSAO", "F1_FORNECE", "F1_VALBRUT"],
+         "Notas fiscais recebidas de fornecedores — quanto foi gasto."),
+        ("SF2010", "NFs de Saída (cabeçalho)",
+         ["F2_FILIAL", "F2_DOC", "F2_EMISSAO", "F2_CLIENTE", "F2_VALBRUT"],
+         "Notas fiscais emitidas a clientes — quanto foi vendido."),
     ],
     "estoque": [
-        ("SB1010", "Cadastro de Produtos", ["B1_FILIAL", "B1_COD", "B1_DESC", "B1_UM", "B1_GRUPO"]),
-        ("SB2010", "Saldos em Estoque por Filial/Armazém", ["B2_FILIAL", "B2_COD", "B2_LOCAL", "B2_QATU", "B2_VATU1"]),
+        ("SB1010", "Cadastro de Produtos",
+         ["B1_FILIAL", "B1_COD", "B1_DESC", "B1_UM", "B1_GRUPO"],
+         "Mestre de produtos — descrição, unidade de medida, grupo/categoria."),
+        ("SB2010", "Saldos em Estoque por Filial/Armazém",
+         ["B2_FILIAL", "B2_COD", "B2_LOCAL", "B2_QATU", "B2_VATU1"],
+         "Saldo atual de cada SKU em cada armazém — pra cobertura, ruptura, valoração."),
     ],
     "clientes": [
-        ("SA1010", "Cadastro de Clientes", ["A1_FILIAL", "A1_COD", "A1_NOME", "A1_EST", "A1_VEND"]),
+        ("SA1010", "Cadastro de Clientes",
+         ["A1_FILIAL", "A1_COD", "A1_NOME", "A1_EST", "A1_VEND"],
+         "Cadastro de clientes — nome, estado, vendedor responsável."),
     ],
     "fornecedores": [
-        ("SA2010", "Cadastro de Fornecedores", ["A2_FILIAL", "A2_COD", "A2_NOME", "A2_EST"]),
+        ("SA2010", "Cadastro de Fornecedores",
+         ["A2_FILIAL", "A2_COD", "A2_NOME", "A2_EST"],
+         "Cadastro de fornecedores — nome, estado, dados de contato."),
     ],
     "financeiro": [
         ("SE1010", "Títulos a Receber (em aberto: E1_BAIXA = ' ')",
          ["E1_FILIAL", "E1_NUM", "E1_CLIENTE", "E1_EMISSAO", "E1_VENCTO",
-          "E1_VALOR", "E1_BAIXA", "E1_VALLIQ", "E1_HIST", "E1_PARCELA"]),
+          "E1_VALOR", "E1_BAIXA", "E1_VALLIQ", "E1_HIST", "E1_PARCELA"],
+         "Contas a receber — quem deve, quanto e quando vence."),
         ("SE2010", "Títulos a Pagar (em aberto: E2_BAIXA = ' ')",
          ["E2_FILIAL", "E2_NUM", "E2_FORNECE", "E2_EMISSAO", "E2_VENCTO",
-          "E2_VALOR", "E2_BAIXA", "E2_VALLIQ", "E2_HIST", "E2_PARCELA"]),
+          "E2_VALOR", "E2_BAIXA", "E2_VALLIQ", "E2_HIST", "E2_PARCELA"],
+         "Contas a pagar — pra quem devemos, quanto e quando vence."),
     ],
     "funcionarios": [
-        ("SRA010", "Cadastro de Funcionários", ["RA_FILIAL", "RA_MAT", "RA_NOME", "RA_CC", "RA_DEPTO"]),
+        ("SRA010", "Cadastro de Funcionários",
+         ["RA_FILIAL", "RA_MAT", "RA_NOME", "RA_CC", "RA_DEPTO"],
+         "Cadastro de funcionários — matrícula, centro de custo, departamento."),
     ],
 }
 
@@ -133,13 +162,17 @@ def extract_hints(user_prompt: str, max_hints: int = 6) -> list[str]:
         if key in seen_keys:
             continue
         seen_keys.add(key)
-        for table, desc, cols in _CATALOG[key]:
+        for entry in _CATALOG[key]:
+            # entry: (table, desc, cols, use_case)  — use_case opcional
+            table, desc, cols = entry[0], entry[1], entry[2]
+            use_case = entry[3] if len(entry) > 3 else ""
             if table in seen_tables:
                 continue
             seen_tables.add(table)
-            matched.append(
-                f"{table} ({desc}) — colunas: {', '.join(cols)}"
-            )
+            line = f"{table} ({desc}) — colunas: {', '.join(cols)}"
+            if use_case:
+                line += f" — uso: {use_case}"
+            matched.append(line)
             if len(matched) >= max_hints:
                 return matched
     return matched

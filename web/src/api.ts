@@ -3,11 +3,28 @@
 
 export type Provider = "anthropic" | "openai";
 
+export interface ValidatedQueryRef {
+  source: "protheus" | "metrics";
+  purpose: string;
+  sql: string;
+  columns?: string[];
+  sample_row_count?: number | null;
+}
+
+export interface SelectedAnalysis {
+  table: string;
+  analysis_id: string;
+  title: string;
+  hint?: string;
+}
+
 export interface GenerateRequest {
   prompt: string;
   provider?: Provider;
   model?: string;
   fix_issues?: QAFinding[];
+  validated_queries?: ValidatedQueryRef[];
+  selected_analyses?: SelectedAnalysis[];
 }
 
 export interface QAFinding {
@@ -44,6 +61,51 @@ export interface HealthResponse {
   db: Record<string, { connected: boolean; message: string }>;
   llm: { provider: string; ok: boolean; message: string; model?: string };
   output_dir: string;
+}
+
+export interface AnalysisOption {
+  id: string;
+  title: string;
+  hint: string;
+}
+
+export interface TableValidation {
+  name: string;
+  description: string;
+  use_case: string;
+  columns_hint: string[];
+  reachable: boolean;
+  sample_row_count: number | null;
+  real_columns: string[];
+  sample_rows: Record<string, string | null>[];
+  summary: string;
+  analyses: AnalysisOption[];
+  error: string | null;
+}
+
+export interface QueryAttempt {
+  sql: string;
+  error: string | null;
+}
+
+export interface QueryValidation {
+  source: "protheus" | "metrics";
+  purpose: string;
+  sql: string;
+  ok: boolean;
+  row_count: number | null;
+  columns: string[];
+  sample_rows: Record<string, unknown>[];
+  error: string | null;
+  attempts: QueryAttempt[];
+}
+
+export interface ValidateResponse {
+  tables: TableValidation[];
+  queries: QueryValidation[];
+  ready: boolean;
+  warnings: string[];
+  db_status: Record<string, { connected: boolean; message: string }>;
 }
 
 export interface QualityReport {
@@ -98,6 +160,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  validate: (prompt: string, opts?: { env?: "PROD" | "DEV"; max_queries?: number }) =>
+    jsonFetch<ValidateResponse>("/api/dashboards/validate", {
+      method: "POST",
+      body: JSON.stringify({
+        prompt,
+        env: opts?.env ?? "PROD",
+        max_queries: opts?.max_queries ?? 4,
+      }),
+    }),
   list: () => jsonFetch<DashboardSummary[]>("/api/dashboards"),
   detail: (name: string) =>
     jsonFetch<QualityReport>(`/api/dashboards/${encodeURIComponent(name)}`),
@@ -136,38 +207,65 @@ export async function generateStream(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8");
-  let buffer = "";
-  let finalPayload: GenerateResponse | null = null;
-  let errorPayload: Record<string, unknown> | null = null;
+  const state = {
+    buffer: "",
+    finalPayload: null as GenerateResponse | null,
+    errorPayload: null as Record<string, unknown> | null,
+  };
+  let readError: unknown = null;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    // Eventos SSE chegam separados por linha em branco
+  function drainBuffer() {
     let sep: number;
-    while ((sep = buffer.indexOf("\n\n")) >= 0) {
-      const block = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      const parsed = parseSseBlock(block);
-      if (!parsed) continue;
-      onEvent(parsed);
-      if (parsed.state === "done") finalPayload = parsed.payload as unknown as GenerateResponse;
-      if (parsed.state === "error") errorPayload = parsed.payload;
+    while ((sep = state.buffer.indexOf("\n\n")) >= 0) {
+      const block = state.buffer.slice(0, sep);
+      state.buffer = state.buffer.slice(sep + 2);
+      handleBlock(block);
     }
   }
 
-  if (errorPayload) {
+  function handleBlock(block: string) {
+    const parsed = parseSseBlock(block);
+    if (!parsed) return;
+    onEvent(parsed);
+    if (parsed.state === "done") {
+      state.finalPayload = parsed.payload as unknown as GenerateResponse;
+    }
+    if (parsed.state === "error") {
+      state.errorPayload = parsed.payload;
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      state.buffer += decoder.decode(value, { stream: true });
+      drainBuffer();
+    }
+  } catch (err) {
+    // Erros do ReadableStream subjacente (ex.: "Error in input stream") podem
+    // acontecer mesmo após o backend ter completado a geração. Se já temos
+    // payload, tratamos como completo e seguimos o fluxo.
+    readError = err;
+  }
+
+  // Flush final: bytes pendentes no decoder + um possível bloco sem `\n\n`.
+  state.buffer += decoder.decode();
+  drainBuffer();
+  if (state.buffer.trim() && !state.finalPayload && !state.errorPayload) {
+    handleBlock(state.buffer);
+  }
+
+  if (state.errorPayload) {
+    const status = state.errorPayload.status;
     throw new ApiError(
-      typeof errorPayload.status === "number" ? errorPayload.status : 500,
-      errorPayload,
+      typeof status === "number" ? status : 500,
+      state.errorPayload,
     );
   }
-  if (!finalPayload) {
-    throw new ApiError(500, "stream encerrou sem evento `done`");
-  }
-  return finalPayload;
+  if (state.finalPayload) return state.finalPayload;
+  if (readError) throw readError;
+  throw new ApiError(500, "stream encerrou sem evento `done`");
 }
 
 function parseSseBlock(block: string): StreamEvent | null {

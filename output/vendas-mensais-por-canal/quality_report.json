@@ -17,10 +17,10 @@
   "llm": {
     "provider": "anthropic",
     "model": "claude-haiku-4-5",
-    "tokens_in": 3423,
-    "tokens_out": 6556,
+    "tokens_in": 4377,
+    "tokens_out": 7973,
     "cache_read_tokens": 0,
     "cache_write_tokens": 0
   },
-  "agent_md_hash": "b7c10f1737a8f0858421554fa94efffa4a7523e4445a6a7d1feb7bc4f7fd57c1"
+  "agent_md_hash": "1df26758f8bb693353b8d8ade1b0ff043614fe4c0adb9851c8e3378fcb03c991"
 }

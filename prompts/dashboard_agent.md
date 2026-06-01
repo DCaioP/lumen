@@ -99,10 +99,15 @@ async function carregarDados() {
 - Use as tabelas e colunas EXATAS fornecidas no schema-hints do system prompt.
   Não invente nomes de tabela. Se faltar uma tabela, peça ao usuário em vez
   de chutar.
-- Para Oracle/Protheus, use sintaxe Oracle (`ADD_MONTHS`, `TO_CHAR`, `SYSDATE`,
-  `FETCH FIRST n ROWS ONLY`, etc).
-- Limite resultados via `WHERE` e `FETCH FIRST n ROWS` — o endpoint trunca em
-  10k linhas e devolve `truncated: true`.
+- **Sintaxe por fonte — CRÍTICO**:
+  - `protheus` (Oracle): `ADD_MONTHS`, `TO_CHAR`, `SYSDATE`,
+    `TO_DATE(col, 'YYYYMMDD')`, `FETCH FIRST n ROWS ONLY` ou `ROWNUM <= n`.
+  - `metrics` (SQL Server): `GETDATE()`, `DATEADD(month, -1, GETDATE())`,
+    `FORMAT(col, 'yyyy-MM')`. Pra limitar linhas: **`SELECT TOP n ...`** OU
+    `... ORDER BY col OFFSET 0 ROWS FETCH NEXT n ROWS ONLY`. **NÃO use
+    `FETCH FIRST n ROWS ONLY` sozinho contra SQL Server** — quebra com
+    `Uso inválido da opção FIRST na instrução FETCH (153)`.
+- Limite resultados sempre — o endpoint trunca em 10k e devolve `truncated: true`.
 
 #### Quirks do Protheus — ATENÇÃO
 1. **Soft delete**: TODA tabela do Protheus tem a coluna `D_E_L_E_T_`

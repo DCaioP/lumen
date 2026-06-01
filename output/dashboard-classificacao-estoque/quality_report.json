@@ -1,0 +1,26 @@
+{
+  "project_name": "dashboard-classificacao-estoque",
+  "score": 100,
+  "passed": true,
+  "issues": [],
+  "warnings": [],
+  "checks_run": [
+    "structure.schema",
+    "path.safety::index.html",
+    "html.parse::index.html",
+    "path.safety::script.js",
+    "js.basic::script.js",
+    "cross.endpoint_consistency",
+    "dashboard.completeness",
+    "rules.db_integration"
+  ],
+  "llm": {
+    "provider": "anthropic",
+    "model": "claude-haiku-4-5",
+    "tokens_in": 4570,
+    "tokens_out": 4944,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "agent_md_hash": "1df26758f8bb693353b8d8ade1b0ff043614fe4c0adb9851c8e3378fcb03c991"
+}

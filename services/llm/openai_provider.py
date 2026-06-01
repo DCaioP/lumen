@@ -16,7 +16,7 @@ import os
 import openai
 
 from .base import LLMError, LLMProvider
-from .spec import DashboardSpec, GenerationResult, LLMUsage
+from .spec import DashboardSpec, GenerationResult, LLMUsage, QueryPlanResult
 
 
 _DEFAULT_MODEL = "gpt-4o"
@@ -67,11 +67,15 @@ class OpenAIProvider(LLMProvider):
         user_prompt: str,
         system_prompt: str,
         schema_hints: list[str] | None = None,
+        validated_queries: list[dict] | None = None,
     ) -> GenerationResult:
         full_system = system_prompt
         if schema_hints:
             full_system += "\n\n## Schema do banco (use estes nomes reais):\n" + \
                 "\n".join(f"- {h}" for h in schema_hints)
+        if validated_queries:
+            from .anthropic_provider import _format_validated_queries_block
+            full_system += _format_validated_queries_block(validated_queries)
         full_system += (
             "\n\nPara entregar o resultado, chame a function "
             "`submit_dashboard`. Não responda em texto puro."
@@ -115,6 +119,39 @@ class OpenAIProvider(LLMProvider):
             tokens_out=getattr(response.usage, "completion_tokens", 0) or 0,
         )
         return GenerationResult(spec=spec, usage=usage)
+
+    def propose_queries(
+        self,
+        user_prompt: str,
+        schema_hints: list[str] | None = None,
+        max_queries: int = 4,
+    ) -> QueryPlanResult:
+        # OpenAI ainda não implementa o plano faseado. Quem precisar usa Anthropic.
+        # Em vez de quebrar a interface, levantamos uma LLMError clara.
+        raise LLMError(
+            "propose_queries ainda não está implementado no OpenAIProvider. "
+            "Use LLM_PROVIDER=anthropic para a fase de validação SQL."
+        )
+
+    def fix_query(
+        self,
+        user_prompt: str,
+        source: str,
+        failed_sql: str,
+        error: str,
+        schema_hints: list[str] | None = None,
+        available_tables: list[str] | None = None,
+    ) -> QueryPlanResult:
+        raise LLMError(
+            "fix_query ainda não está implementado no OpenAIProvider. "
+            "Use LLM_PROVIDER=anthropic."
+        )
+
+    def describe_tables(self, user_prompt: str, tables: list[dict]):
+        raise LLMError(
+            "describe_tables ainda não está implementado no OpenAIProvider. "
+            "Use LLM_PROVIDER=anthropic para a tela de discovery."
+        )
 
     def health_check(self) -> dict:
         try:

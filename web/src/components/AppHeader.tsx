@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import Icon from "./Icon";
-import LumenMark from "./LumenMark";
 
 const DARK_KEY = "lumen.theme";
 
 export default function AppHeader() {
-  const navigate = useNavigate();
   const location = useLocation();
 
   const [dark, setDark] = useState<boolean>(() => {
@@ -26,21 +24,6 @@ export default function AppHeader() {
 
   return (
     <header className="app-header">
-      <a
-        className="app-brand"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate("/");
-        }}
-        href="/"
-      >
-        <div className="app-brand-mark"><LumenMark size={20} /></div>
-        <div className="app-brand-text">
-          <strong>Lumen</strong>
-          <small>Kromos · Data</small>
-        </div>
-      </a>
-
       <nav className="app-nav">
         <NavLink
           to="/"
@@ -76,7 +59,6 @@ export default function AppHeader() {
         <button className="hbtn notif" title="Notificações">
           <Icon name="bell" />
         </button>
-        <div className="avatar">RS</div>
       </div>
     </header>
   );

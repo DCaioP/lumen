@@ -60,6 +60,9 @@ WEB_DIST = (REPO_ROOT / "web" / "dist").resolve()
 AGENT_MD_PATH = REPO_ROOT / "prompts" / "dashboard_agent.md"
 MIN_SCORE = int(os.getenv("LUMEN_MIN_SCORE", "60"))
 MAX_QUERY_ROWS = int(os.getenv("LUMEN_QUERY_MAX_ROWS", "10000"))
+# Quantas vezes o LLM pode tentar corrigir uma SELECT que falha, por query.
+# Inclui a tentativa inicial — então 3 = original + 2 retries.
+QUERY_FIX_ATTEMPTS = int(os.getenv("LUMEN_QUERY_FIX_ATTEMPTS", "3"))
 
 
 # --- App + middlewares ----------------------------------------------------
@@ -85,6 +88,23 @@ app.add_middleware(
 
 # --- Schemas IO -----------------------------------------------------------
 
+class ValidatedQueryRef(BaseModel):
+    """Query já validada na fase 1 que será reaproveitada na fase 2."""
+    source: Literal["protheus", "metrics"]
+    purpose: str
+    sql: str
+    columns: list[str] = []
+    sample_row_count: int | None = None
+
+
+class SelectedAnalysis(BaseModel):
+    """Análise escolhida pelo usuário na tela de discovery."""
+    table: str
+    analysis_id: str
+    title: str
+    hint: str = ""
+
+
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=4000)
     provider: Literal["anthropic", "openai"] | None = None
@@ -92,6 +112,17 @@ class GenerateRequest(BaseModel):
     fix_issues: list[dict] | None = Field(
         default=None,
         description="Lista de findings da QA anterior para o LLM corrigir. Opcional.",
+    )
+    validated_queries: list[ValidatedQueryRef] | None = Field(
+        default=None,
+        description="SELECTs já testadas na fase de validação. Quando presente, o LLM "
+                    "deve reutilizá-las em vez de gerar SQL novo.",
+    )
+    selected_analyses: list[SelectedAnalysis] | None = Field(
+        default=None,
+        description="Análises escolhidas pelo usuário na tela de discovery. "
+                    "Quando presente, o backend roda propose_queries + retry loop "
+                    "guiado por elas antes da geração.",
     )
 
 
@@ -132,25 +163,189 @@ class DataQueryResponse(BaseModel):
     truncated: bool
 
 
+class ValidateRequest(BaseModel):
+    """Validação pré-geração: confirma tabelas/dados antes de chamar o LLM."""
+    prompt: str = Field(..., min_length=3, max_length=4000)
+    env: Literal["PROD", "DEV"] = "PROD"
+    max_queries: int = Field(
+        default=4, ge=1, le=6,
+        description="Quantas SELECTs o LLM deve propor nesta validação (1 a 6).",
+    )
+
+
+class AnalysisOption(BaseModel):
+    """Uma análise sugerida pela LLM para uma tabela específica."""
+    id: str = Field(..., description="Identificador curto em kebab-case (ex.: 'ranking-vendedores').")
+    title: str = Field(..., description="Título legível em pt-BR (até ~6 palavras).")
+    hint: str = Field("", description="1 frase descrevendo o que essa análise vai mostrar.")
+
+
+class TableValidation(BaseModel):
+    name: str
+    description: str
+    use_case: str = ""  # Para que essa tabela é tipicamente usada (UI mostra ao usuário)
+    columns_hint: list[str]
+    reachable: bool
+    sample_row_count: int | None = None  # 0..100 (capado por ROWNUM)
+    real_columns: list[str] = []
+    sample_rows: list[dict] = []   # 0-3 linhas reais pro user ver
+    summary: str = ""               # 1-2 frases vindas da LLM sobre o que a tabela guarda
+    analyses: list[AnalysisOption] = []  # 2-4 ângulos propostos pela LLM
+    error: str | None = None
+
+
+class QueryAttempt(BaseModel):
+    """Histórico de uma tentativa de validação de SELECT (original ou fix)."""
+    sql: str
+    error: str | None = None  # None se essa tentativa deu OK
+
+
+class QueryValidation(BaseModel):
+    source: Literal["protheus", "metrics"]
+    purpose: str
+    sql: str
+    ok: bool
+    row_count: int | None = None
+    columns: list[str] = []
+    sample_rows: list[dict] = []     # primeiras 3 linhas pro user ver
+    error: str | None = None
+    attempts: list[QueryAttempt] = []  # histórico (1 a QUERY_FIX_ATTEMPTS itens)
+
+
+class ValidateResponse(BaseModel):
+    tables: list[TableValidation]
+    queries: list[QueryValidation]   # SELECTs propostos pelo LLM + resultado da execução
+    ready: bool                # true se todas as queries propostas executaram OK
+    warnings: list[str]
+    db_status: dict            # health do Oracle/SQLServer no momento
+
+
 # --- Endpoints ------------------------------------------------------------
 
 def _build_user_prompt(body: GenerateRequest) -> str:
     """
-    Se `fix_issues` veio na request, injeta o feedback da QA anterior no prompt
-    para o LLM corrigir. Caso contrário, devolve o prompt cru.
+    Monta o prompt do usuário, anexando contexto opcional:
+      - `selected_analyses`: ângulos escolhidos pelo usuário na tela de discovery.
+      - `fix_issues`: findings da QA anterior para o LLM corrigir.
     """
-    if not body.fix_issues:
-        return body.prompt
-    feedback = "\n".join(
-        f"- [{f.get('severity', '?')}] {f.get('code', '?')} em {f.get('file', '?')}: {f.get('message', '')}"
-        for f in body.fix_issues
-    )
-    return (
+    parts: list[str] = [body.prompt]
+    if body.selected_analyses:
+        parts.append("\n## Análises pedidas pelo usuário")
+        for a in body.selected_analyses:
+            row = f"- **{a.title}** (tabela `{a.table}`)"
+            if a.hint:
+                row += f" — {a.hint}"
+            parts.append(row)
+    if body.fix_issues:
+        feedback = "\n".join(
+            f"- [{f.get('severity', '?')}] {f.get('code', '?')} em {f.get('file', '?')}: {f.get('message', '')}"
+            for f in body.fix_issues
+        )
+        parts.append(
+            "\n## Correções obrigatórias (do Quality Accuracy anterior):\n"
+            f"{feedback}\n"
+            "Regenere corrigindo todos os pontos acima."
+        )
+    return "\n".join(parts)
+
+
+def _validate_analyses_into_queries(
+    provider,
+    body: GenerateRequest,
+    hints: list[str],
+    emit,
+) -> list[dict]:
+    """
+    Dado o body.selected_analyses, pede à LLM UMA query por análise (via
+    propose_queries com max_queries=N) e valida cada uma com retries.
+    Emite eventos SSE: `query_planned`, `query_attempt`, `query_ok`,
+    `query_failed`. Retorna a lista de queries OK no formato esperado
+    por `validated_queries`.
+    """
+    if not body.selected_analyses:
+        return []
+
+    analyses = body.selected_analyses
+    n = len(analyses)
+    # Prompt enriquecido: explica que cada query deve cobrir uma análise.
+    seed = (
         f"{body.prompt}\n\n"
-        "## Correções obrigatórias (do Quality Accuracy anterior):\n"
-        f"{feedback}\n"
-        "Regenere corrigindo todos os pontos acima."
+        "## Análises escolhidas pelo usuário\n"
+        "Cada item abaixo deve virar EXATAMENTE uma SELECT (na mesma ordem):\n\n"
+        + "\n".join(
+            f"{i+1}. **{a.title}** (tabela `{a.table}`) — {a.hint}".rstrip(" —")
+            for i, a in enumerate(analyses)
+        )
     )
+
+    try:
+        plan = provider.propose_queries(seed, schema_hints=hints, max_queries=n)
+    except Exception as exc:
+        emit("validating_queries_failed", error=str(exc)[:300])
+        log.warning("gen.propose_failed", extra={"error": str(exc)[:300]})
+        return []
+
+    # Cache de tabelas reais por source, pro fix_query ajudar quando falhar.
+    real_tables_cache: dict[str, list[str]] = {}
+
+    validated: list[dict] = []
+    for i, q in enumerate(plan.queries[:n]):
+        analysis = analyses[i] if i < n else None
+        analysis_payload = {
+            "analysis_id": analysis.analysis_id if analysis else "",
+            "title": analysis.title if analysis else q.purpose,
+            "table": analysis.table if analysis else "",
+            "index": i,
+        }
+        emit("query_planned", **analysis_payload, source=q.source, sql=q.sql)
+
+        if q.source not in real_tables_cache:
+            real_tables_cache[q.source] = _fetch_real_table_names(q.source, "PROD")
+
+        def _on_attempt(attempt: int, ok: bool, error: str | None,
+                        ap=analysis_payload):
+            emit(
+                "query_attempt",
+                **ap,
+                attempt=attempt,
+                ok=ok,
+                error=(error or "")[:300] if not ok else None,
+            )
+
+        result = _validate_query_with_retries(
+            provider=provider,
+            user_prompt=body.prompt,
+            env="PROD",
+            source=q.source,
+            purpose=q.purpose,
+            sql=q.sql,
+            hints=hints,
+            available_tables=real_tables_cache.get(q.source, []),
+            on_attempt=_on_attempt,
+        )
+        if result.ok:
+            emit(
+                "query_ok",
+                **analysis_payload,
+                row_count=result.row_count or 0,
+                columns=result.columns,
+            )
+            validated.append({
+                "source": result.source,
+                "purpose": result.purpose,
+                "sql": result.sql,
+                "columns": result.columns,
+                "sample_row_count": result.row_count,
+            })
+        else:
+            emit(
+                "query_failed",
+                **analysis_payload,
+                error=(result.error or "")[:300],
+                attempts=len(result.attempts),
+            )
+
+    return validated
 
 
 def _run_generation(body: GenerateRequest, on_event=None) -> GenerateResponse:
@@ -178,10 +373,26 @@ def _run_generation(body: GenerateRequest, on_event=None) -> GenerateResponse:
     emit("querying_schema", provider=provider.name, model=provider.model)
     hints = extract_hints(body.prompt)
 
-    emit("generating", schema_hints_count=len(hints))
+    validated_for_llm: list[dict] | None = None
+    if body.validated_queries:
+        validated_for_llm = [q.model_dump() for q in body.validated_queries]
+    elif body.selected_analyses:
+        emit("validating_queries", count=len(body.selected_analyses))
+        try:
+            validated_for_llm = _validate_analyses_into_queries(
+                provider, body, hints, emit,
+            )
+        except Exception as exc:
+            log.warning("gen.validate_analyses_failed", extra={"error": str(exc)[:300]})
+            validated_for_llm = None
+
+    emit("generating", schema_hints_count=len(hints),
+         validated_queries_count=len(validated_for_llm or []))
     try:
         result = provider.generate_dashboard(
-            _build_user_prompt(body), system_prompt, schema_hints=hints
+            _build_user_prompt(body), system_prompt,
+            schema_hints=hints,
+            validated_queries=validated_for_llm,
         )
     except Exception as e:
         raise HTTPException(502, f"Falha do LLM: {e}")
@@ -253,8 +464,118 @@ def _run_generation(body: GenerateRequest, on_event=None) -> GenerateResponse:
         preview_url=f"/api/dashboards/{spec.project_name}/preview",
         detail_url=f"/api/dashboards/{spec.project_name}",
     )
-    emit("done", **response.model_dump())
+    # NB: o evento "done" NÃO é emitido aqui dentro. Antes era via emit()
+    # no thread (call_soon_threadsafe), o que criava race entre o callback
+    # do "done" e o sentinel `None` enfileirado pelo run_in_background no
+    # event loop — o Chrome via o TCP fechar "antes" do done e lançava
+    # "Error in input stream". Agora quem emite é o caller async, garantindo
+    # ordenação determinística antes do None.
     return response
+
+
+@app.post("/api/dashboards/validate", response_model=ValidateResponse)
+@limiter.limit("30/minute")
+def validate_prompt(request: Request, body: ValidateRequest):
+    """
+    Discovery pré-geração (Fase 1 do fluxo faseado):
+      1. Extrai schema hints do prompt (regex/catálogo curado).
+      2. Pinga o Protheus: `SELECT COUNT(*) ... ROWNUM <= 100` por tabela.
+      3. Busca colunas reais em USER_TAB_COLUMNS.
+      4. Lê 1-3 linhas reais por tabela (best-effort).
+      5. Pede à LLM um resumo curto + 2-4 análises sugeridas por tabela,
+         contextualizadas pelo pedido do usuário.
+    A validação de queries (propose_queries + retries) foi movida para o
+    /stream, onde acontece de forma visível depois do usuário escolher as
+    análises.
+    """
+    parsed = _parse_hints_into_tables(extract_hints(body.prompt))
+    warnings: list[str] = []
+    if not parsed:
+        warnings.append(
+            "Não consegui mapear nenhuma tabela conhecida no prompt. "
+            "Ele ainda pode ser gerado, mas o LLM vai escolher tabelas sem ajuda."
+        )
+
+    db_status = _safe_db_status()
+    table_names = [t["name"] for t in parsed]
+    real_cols_by_table = _fetch_real_columns(table_names, body.env)
+    counts_by_table = _fetch_sample_counts(table_names, body.env)
+
+    # Sample rows: só pras tabelas que respondem ao count, pra economizar tempo.
+    reachable_names = [
+        n for n in table_names
+        if counts_by_table.get(n, {}).get("error") is None
+    ]
+    sample_rows_by_table = _fetch_sample_rows(reachable_names, body.env) if reachable_names else {}
+
+    tables: list[TableValidation] = []
+    any_reachable = False
+    for t in parsed:
+        name = t["name"]
+        count_info = counts_by_table.get(name, {"count": None, "error": "não consultado"})
+        reachable = count_info["error"] is None
+        if reachable:
+            any_reachable = True
+        tables.append(TableValidation(
+            name=name,
+            description=t["description"],
+            use_case=t.get("use_case", ""),
+            columns_hint=t["columns"],
+            reachable=reachable,
+            sample_row_count=count_info["count"],
+            real_columns=real_cols_by_table.get(name, []),
+            sample_rows=sample_rows_by_table.get(name, []),
+            error=count_info["error"],
+        ))
+
+    if parsed and not any_reachable:
+        warnings.append(
+            "Nenhuma tabela detectada está respondendo agora. Pode ser timeout "
+            "do banco — tente de novo em alguns segundos."
+        )
+
+    # Discovery LLM: resumo + análises por tabela alcançável.
+    if any_reachable:
+        try:
+            provider = get_provider()
+            briefs_input = [
+                {
+                    "name": tv.name,
+                    "description": tv.description,
+                    "use_case": tv.use_case,
+                    "columns_hint": tv.columns_hint,
+                    "real_columns": tv.real_columns,
+                    "sample_rows": tv.sample_rows,
+                }
+                for tv in tables if tv.reachable
+            ]
+            briefs = provider.describe_tables(body.prompt, briefs_input)
+            brief_by_name = {b.table: b for b in briefs.briefs}
+            for tv in tables:
+                b = brief_by_name.get(tv.name)
+                if not b:
+                    continue
+                tv.summary = b.summary
+                tv.analyses = [
+                    AnalysisOption(id=a.id, title=a.title, hint=a.hint)
+                    for a in b.analyses
+                ]
+        except Exception as exc:
+            log.warning("validate.describe_failed", extra={"error": str(exc)[:300]})
+            warnings.append(
+                f"Não consegui gerar resumo das tabelas: {str(exc)[:200]}. "
+                "Você ainda pode prosseguir."
+            )
+
+    ready_flag = any_reachable or not parsed
+
+    return ValidateResponse(
+        tables=tables,
+        queries=[],
+        ready=ready_flag,
+        warnings=warnings,
+        db_status=db_status,
+    )
 
 
 @app.post("/api/dashboards", response_model=GenerateResponse)
@@ -282,7 +603,12 @@ async def generate_stream(request: Request, body: GenerateRequest):
 
     async def run_in_background():
         try:
-            await asyncio.to_thread(_run_generation, body, on_event)
+            result = await asyncio.to_thread(_run_generation, body, on_event)
+            # Emite "done" via await direto (não via call_soon_threadsafe).
+            # Garante que o "done" esteja na queue ANTES do sentinel None,
+            # mesmo se houver callbacks threadsafe pendentes do último emit.
+            await asyncio.sleep(0)  # drena callbacks threadsafe pendentes
+            await queue.put(("done", result.model_dump()))
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
             await queue.put(("error", {"status": exc.status_code, **detail}))
@@ -301,7 +627,15 @@ async def generate_stream(request: Request, body: GenerateRequest):
                 state, payload = item
                 yield _format_sse(state, payload).encode("utf-8")
         finally:
-            task.cancel()
+            # Espera a task finalizar pra garantir que todos os bytes foram
+            # enfileirados antes de fechar o response. Cancelar uma task ainda
+            # em execução causa o stream HTTP fechar abruptamente e o Chrome
+            # reportar "Error in input stream" no cliente.
+            if not task.done():
+                try:
+                    await asyncio.wait_for(task, timeout=2.0)
+                except (asyncio.TimeoutError, Exception):
+                    task.cancel()
 
     return StreamingResponse(
         event_stream(),
@@ -522,6 +856,282 @@ def _resolve_project(name: str) -> Path:
     if not project.exists() or not project.is_dir():
         raise HTTPException(404, f"dashboard '{name}' não encontrado")
     return project
+
+
+# --- Helpers de validação pré-geração -------------------------------------
+
+import re as _re  # local; só usado por validate_prompt
+
+
+def _parse_hints_into_tables(hints: list[str]) -> list[dict]:
+    """
+    Schema_hints devolve strings tipo:
+      "SF2010 (Notas Fiscais de Saída) — colunas: F2_FILIAL, F2_DOC, ... — uso: ..."
+    Aqui parseamos pra dict estruturado. O bloco "uso:" é opcional.
+    """
+    out: list[dict] = []
+    pattern = _re.compile(
+        r"^([A-Z0-9]+)\s+\(([^)]+)\)\s+—\s+colunas:\s+([^—]+?)(?:\s+—\s+uso:\s+(.+))?$"
+    )
+    for h in hints:
+        m = pattern.match(h.strip())
+        if not m:
+            continue
+        out.append({
+            "name": m.group(1),
+            "description": m.group(2).strip(),
+            "columns": [c.strip() for c in m.group(3).split(",") if c.strip()],
+            "use_case": (m.group(4) or "").strip(),
+        })
+    return out
+
+
+def _fetch_sample_counts(table_names: list[str], env: str) -> dict[str, dict]:
+    """
+    Para cada tabela, retorna {count: int|None, error: str|None}.
+    Usamos `ROWNUM <= 100` pra ser barato: queremos só "tem dados, sim ou não".
+    Uma falha numa tabela não derruba as outras.
+    """
+    result: dict[str, dict] = {}
+    for name in table_names:
+        try:
+            df = consultar_protheus(
+                f"SELECT COUNT(*) AS CNT FROM (SELECT 1 FROM {name} "
+                f"WHERE D_E_L_E_T_ = ' ' AND ROWNUM <= 100)",
+                env=env,
+            )
+            if df is None or df.empty:
+                result[name] = {"count": 0, "error": None}
+            else:
+                val = df.iloc[0, 0]
+                result[name] = {"count": int(val), "error": None}
+        except Exception as e:
+            result[name] = {"count": None, "error": str(e)[:200]}
+    return result
+
+
+def _fetch_sample_rows(table_names: list[str], env: str, limit: int = 3) -> dict[str, list[dict]]:
+    """
+    Busca 0-`limit` linhas reais por tabela pra dar contexto à LLM e ao usuário.
+    Não usa colunas explícitas (SELECT *) porque o catálogo pode estar parcial.
+    Falha silenciosamente por tabela — best-effort.
+    """
+    out: dict[str, list[dict]] = {}
+    for name in table_names:
+        try:
+            df = consultar_protheus(
+                f"SELECT * FROM {name} WHERE D_E_L_E_T_ = ' ' AND ROWNUM <= {int(limit)}",
+                env=env,
+            )
+            if df is None or df.empty:
+                out[name] = []
+                continue
+            # Converte tudo pra str pra evitar problemas de serialização (datetimes, decimals).
+            rows = [
+                {str(k): (None if v is None else str(v)) for k, v in row.items()}
+                for row in df.head(limit).to_dict(orient="records")
+            ]
+            out[name] = rows
+        except Exception as exc:
+            log.warning("validate.sample_rows_failed", extra={
+                "table": name, "error": str(exc)[:200],
+            })
+            out[name] = []
+    return out
+
+
+def _fetch_real_columns(table_names: list[str], env: str) -> dict[str, list[str]]:
+    """
+    Busca colunas reais em USER_TAB_COLUMNS numa única query (batch).
+    Se o banco falhar, devolve dict vazio — best-effort, não trava validação.
+    """
+    if not table_names:
+        return {}
+    in_clause = ",".join(f"'{t}'" for t in table_names)
+    try:
+        df = consultar_protheus(
+            f"SELECT TABLE_NAME, COLUMN_NAME FROM USER_TAB_COLUMNS "
+            f"WHERE TABLE_NAME IN ({in_clause}) "
+            f"ORDER BY TABLE_NAME, COLUMN_ID",
+            env=env,
+        )
+    except Exception as e:
+        log.warning("validate.real_columns_failed", extra={"error": str(e)[:200]})
+        return {}
+    by_table: dict[str, list[str]] = {}
+    if df is None or df.empty:
+        return by_table
+    for _, row in df.iterrows():
+        by_table.setdefault(row["TABLE_NAME"], []).append(str(row["COLUMN_NAME"]))
+    return by_table
+
+
+def _validate_query_with_retries(
+    provider,
+    user_prompt: str,
+    env: str,
+    source: str,
+    purpose: str,
+    sql: str,
+    hints: list[str],
+    available_tables: list[str],
+    on_attempt=None,
+) -> QueryValidation:
+    """
+    Executa a SELECT proposta. Se falhar, pede ao LLM pra corrigir usando
+    o erro do banco + lista de tabelas reais como contexto. Até
+    QUERY_FIX_ATTEMPTS tentativas. Devolve o estado final + histórico.
+    Se `on_attempt(attempt_num, ok, error)` for passado, é chamado a cada
+    execução de SQL para que o caller possa emitir eventos SSE.
+    """
+    history: list[QueryAttempt] = []
+    current_sql = sql
+    for attempt_idx in range(QUERY_FIX_ATTEMPTS):
+        result = _execute_and_validate_query(source, current_sql, purpose, env)
+        history.append(QueryAttempt(sql=current_sql, error=result.error))
+        if on_attempt:
+            try:
+                on_attempt(attempt_idx + 1, result.ok, result.error)
+            except Exception:  # pragma: no cover — callback nunca derruba
+                pass
+        if result.ok:
+            log.info("validate.query_ok", extra={
+                "source": source, "attempts": attempt_idx + 1, "row_count": result.row_count,
+            })
+            result.attempts = history
+            return result
+        # Sem mais tentativas — devolve o último erro pro frontend.
+        if attempt_idx >= QUERY_FIX_ATTEMPTS - 1:
+            log.warning("validate.query_exhausted", extra={
+                "source": source, "attempts": attempt_idx + 1, "last_error": (result.error or "")[:200],
+            })
+            result.attempts = history
+            return result
+        # Pede pra IA corrigir.
+        try:
+            fix = provider.fix_query(
+                user_prompt=user_prompt,
+                source=source,
+                failed_sql=current_sql,
+                error=result.error or "(erro desconhecido)",
+                schema_hints=hints,
+                available_tables=available_tables,
+            )
+            if fix.queries:
+                current_sql = fix.queries[0].sql
+                log.info("validate.fix_attempt", extra={
+                    "source": source, "attempt": attempt_idx + 2,
+                })
+                continue
+        except Exception as exc:
+            log.warning("validate.fix_failed", extra={"error": str(exc)[:200]})
+        # Fix falhou — devolve o estado atual.
+        result.attempts = history
+        return result
+
+    # Inalcançável: o loop sempre retorna. Defensivo.
+    return QueryValidation(
+        source=source, purpose=purpose, sql=current_sql,
+        ok=False, error="Tentativas esgotadas sem fix", attempts=history,
+    )
+
+
+def _fetch_real_table_names(source: str, env: str) -> list[str]:
+    """
+    Lista nomes reais de tabelas do banco. Usado como contexto pro LLM quando
+    o erro for 'objeto inválido'. Limitamos para o LLM não ser inundado.
+    Falha silenciosamente — não trava a validação.
+    """
+    try:
+        if source == "protheus":
+            df = consultar_protheus(
+                "SELECT TABLE_NAME FROM USER_TABLES WHERE ROWNUM <= 500 "
+                "ORDER BY TABLE_NAME",
+                env=env,
+            )
+            if df is None or df.empty:
+                return []
+            return [str(x) for x in df["TABLE_NAME"].tolist()]
+        # metrics → SQL Server
+        df = consultar_metrics(
+            "SELECT TOP 500 TABLE_SCHEMA + '.' + TABLE_NAME AS T "
+            "FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' "
+            "ORDER BY TABLE_NAME",
+            env=env,
+        )
+        if df is None or df.empty:
+            return []
+        return [str(x) for x in df["T"].tolist()]
+    except Exception as exc:
+        log.warning("validate.list_tables_failed", extra={
+            "source": source, "error": str(exc)[:200],
+        })
+        return []
+
+
+def _execute_and_validate_query(source: str, sql: str, purpose: str, env: str) -> QueryValidation:
+    """
+    Roda uma SELECT proposta pelo LLM com LIMIT pra validar antes da geração.
+    Garante limite mesmo se o LLM esquecer: envolve em subquery + LIMIT/TOP/FETCH.
+    """
+    import pandas as pd
+    limited = _wrap_with_row_limit(sql, source, limit=5)
+    try:
+        if source == "protheus":
+            df = consultar_protheus(limited, env=env)
+        else:
+            df = consultar_metrics(limited, env=env)
+    except Exception as exc:
+        return QueryValidation(
+            source=source, purpose=purpose, sql=sql.strip(),
+            ok=False, error=str(exc)[:300],
+        )
+
+    if df is None or df.empty:
+        return QueryValidation(
+            source=source, purpose=purpose, sql=sql.strip(),
+            ok=True, row_count=0, columns=list(df.columns) if df is not None else [],
+            sample_rows=[],
+        )
+
+    df = df.where(pd.notna(df), None)
+    rows = df.head(3).to_dict(orient="records")
+    for row in rows:
+        for k, v in row.items():
+            if hasattr(v, "isoformat"):
+                row[k] = v.isoformat()
+    return QueryValidation(
+        source=source, purpose=purpose, sql=sql.strip(),
+        ok=True, row_count=int(len(df)), columns=list(df.columns), sample_rows=rows,
+    )
+
+
+def _wrap_with_row_limit(sql: str, source: str, limit: int = 5) -> str:
+    """
+    Garante limite de linhas mesmo se o LLM esquecer. Envolve a query original
+    em uma subquery e aplica o limit no dialeto certo.
+
+    Cuidado: o LLM pode já ter limitado (ROWNUM, FETCH FIRST, TOP, ORDER BY ...
+    OFFSET 0 FETCH NEXT). Envolver não diminui o resultado — só capa em cima.
+    """
+    sql_clean = sql.strip().rstrip(";").strip()
+    if source == "protheus":
+        # Oracle: ROWNUM funciona em subquery sem precisar ORDER BY.
+        return f"SELECT * FROM ({sql_clean}) WHERE ROWNUM <= {limit}"
+    # SQL Server: TOP em subquery requer parênteses; OFFSET/FETCH exige ORDER BY.
+    # TOP simples é o mais portável.
+    return f"SELECT TOP {limit} * FROM ({sql_clean}) AS lumen_validate"
+
+
+def _safe_db_status() -> dict:
+    """Wrapper resiliente de testar_conexoes — nunca levanta pro endpoint."""
+    try:
+        return testar_conexoes()
+    except Exception as e:
+        return {
+            "oracle": {"connected": False, "message": str(e)[:200]},
+            "sqlserver": {"connected": False, "message": str(e)[:200]},
+        }
 
 
 # --- Static frontend (last, para não cobrir /api) -------------------------

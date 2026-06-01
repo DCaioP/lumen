@@ -304,6 +304,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   cursor: pointer; text-align: left;
+  color: var(--text-main);
   transition: all var(--dur-fast) var(--ease-quick);
   position: relative; overflow: hidden;
 }
@@ -494,6 +495,315 @@ body {
 .gen-log-line .msg strong { color: var(--prisma-sun); font-weight: 600; }
 .gen-log-line .msg code { color: #fca5a5; background: rgba(255,255,255,0.06); padding: 0 4px; border-radius: 3px; font-size: 11px; }
 @keyframes lm-log-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ============================================================
+   LUMEN PET — mascote da geração
+   ============================================================ */
+.lumen-pet {
+  flex-shrink: 0;
+  position: relative;
+  display: grid; place-items: center;
+  filter: drop-shadow(0 4px 14px color-mix(in oklab, var(--prisma-orange) 28%, transparent));
+  transition: transform var(--dur) var(--ease-spring);
+}
+.lumen-pet .lumen-pet-svg { width: 100%; height: 100%; overflow: visible; }
+.lumen-pet .prism { transform-origin: 16px 18px; transition: transform var(--dur) var(--ease-spring); }
+.lumen-pet .rays   { transform-origin: 16px 16px; }
+.lumen-pet .ray    { transition: opacity var(--dur-fast) var(--ease-quick), stroke-width var(--dur-fast) var(--ease-quick); }
+.lumen-pet .eyes   { transform-origin: 16px 19px; }
+.lumen-pet .eye    { transform-origin: center; animation: lm-blink 4.2s infinite; }
+.lumen-pet .eye-r  { animation-delay: 0.02s; }
+.lumen-pet .mouth  { transition: d var(--dur-fast) var(--ease-quick); }
+.lumen-pet .sparkles { opacity: 0; }
+.lumen-pet .spk    { transform-origin: center; }
+
+@keyframes lm-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%           { transform: scaleY(0.08); }
+}
+
+/* === moods === */
+.lumen-pet.scanning .prism { animation: lm-pet-bob 2.2s ease-in-out infinite; }
+.lumen-pet.scanning .ray   { animation: lm-ray-dance 1.6s ease-in-out infinite; }
+.lumen-pet.scanning .ray-tr { animation-delay: 0.0s; }
+.lumen-pet.scanning .ray-r  { animation-delay: 0.18s; }
+.lumen-pet.scanning .ray-br { animation-delay: 0.36s; }
+.lumen-pet.scanning .ray-l  { animation-delay: 0.54s; }
+
+.lumen-pet.thinking .prism { animation: lm-pet-bob 1.6s ease-in-out infinite; transform: rotate(-3deg); }
+.lumen-pet.thinking .ray   { opacity: 0.55; }
+
+.lumen-pet.writing .prism  { animation: lm-pet-hop 0.9s var(--ease-bounce) infinite; }
+.lumen-pet.writing .ray    { opacity: 0.85; }
+
+.lumen-pet.happy .prism   { animation: lm-pet-cheer 1.4s var(--ease-bounce) infinite; }
+.lumen-pet.happy .ray     { stroke-width: 2; }
+.lumen-pet.happy .sparkles { opacity: 1; }
+.lumen-pet.happy .spk     { animation: lm-sparkle 1.2s ease-out infinite; }
+.lumen-pet.happy .spk-2   { animation-delay: 0.25s; }
+.lumen-pet.happy .spk-3   { animation-delay: 0.5s; }
+.lumen-pet.happy .spk-4   { animation-delay: 0.75s; }
+
+.lumen-pet.sad .prism     { transform: rotate(6deg) translateY(2px); }
+.lumen-pet.sad .ray       { opacity: 0.3; stroke-width: 1; }
+.lumen-pet.sad .mouth     { d: path("M14.5 23 Q16 22 17.5 23"); }
+.lumen-pet.sad .eye       { animation: none; transform: scaleY(0.4); }
+
+/* === reactive pulse (incrementa pulseKey a cada log) === */
+.lumen-pet.pulse .prism   { animation: lm-pet-pulse 600ms var(--ease-bounce); }
+
+@keyframes lm-pet-bob   { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-2px) rotate(1deg); } }
+@keyframes lm-pet-hop   { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-4px) scale(1.04); } 60% { transform: translateY(0) scale(0.98); } }
+@keyframes lm-pet-cheer { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(4deg) translateY(-3px); } }
+@keyframes lm-pet-pulse { 0% { transform: scale(1); } 45% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes lm-ray-dance { 0%, 100% { opacity: 0.4; stroke-width: 1.4; } 50% { opacity: 1; stroke-width: 2.2; } }
+@keyframes lm-sparkle   { 0% { opacity: 0; transform: scale(0.2); } 40% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.4); } }
+
+/* === vibe rotativa (linha ativa do timeline) === */
+.stage-vibe {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-sec);
+  letter-spacing: -0.1px;
+  animation: lm-log-in 360ms var(--ease-smooth);
+}
+
+/* === feed de descobertas (acima do console no header) === */
+.discovery-feed {
+  display: flex; flex-direction: column; gap: 6px;
+  min-width: 220px; max-width: 280px;
+}
+.discovery-card {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  background: color-mix(in oklab, var(--prisma-orange) 8%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--prisma-orange) 25%, var(--border));
+  border-radius: var(--radius-md);
+  font-size: 12.5px; font-weight: 500;
+  color: var(--text-main);
+  box-shadow: 0 2px 10px -4px color-mix(in oklab, var(--prisma-orange) 35%, transparent);
+  animation: lm-log-in 420ms var(--ease-smooth) both;
+}
+.discovery-card .ico {
+  width: 22px; height: 22px; border-radius: 6px;
+  display: grid; place-items: center; font-size: 13px;
+  flex-shrink: 0;
+}
+.discovery-card.tone-find .ico { background: color-mix(in oklab, var(--schema-analise) 18%, transparent); color: var(--schema-analise); }
+.discovery-card.tone-ok   .ico { background: color-mix(in oklab, var(--schema-estoque) 18%, transparent); color: var(--schema-estoque); }
+.discovery-card.tone-win  .ico { background: color-mix(in oklab, var(--prisma-orange) 22%, transparent); color: var(--prisma-orange); }
+.discovery-card.tone-warn .ico { background: color-mix(in oklab, var(--warning) 22%, transparent); color: var(--warning); }
+.discovery-card strong { color: var(--prisma-orange); font-weight: 700; }
+
+/* === tela de validação === */
+.validating-stage {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 14px;
+  padding: 48px 20px 40px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  text-align: center;
+  box-shadow: 0 30px 70px -40px color-mix(in oklab, var(--prisma-orange) 30%, transparent);
+}
+.validating-title {
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--text-main);
+  margin-top: 6px;
+}
+.validating-vibe {
+  font-size: 13px;
+  min-height: 18px;
+}
+.validating-foot {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  max-width: 360px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+/* ============================================================
+   DISCOVERY — tela de escolha de análises por tabela
+   ============================================================ */
+.discovery-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  margin-bottom: 18px;
+}
+.discovery-stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.discovery-stat.hl {
+  border-color: color-mix(in oklab, var(--prisma-orange) 50%, var(--border));
+  background: color-mix(in oklab, var(--prisma-orange) 8%, var(--surface));
+}
+.discovery-stat-label {
+  font-size: 10.5px; letter-spacing: 0.8px;
+  text-transform: uppercase; color: var(--text-sec);
+}
+.discovery-stat-value {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 700;
+  letter-spacing: -0.4px; margin-top: 2px;
+}
+.discovery-stat.hl .discovery-stat-value { color: var(--prisma-orange); }
+
+.discovery-grid {
+  display: flex; flex-direction: column; gap: 14px;
+  margin-bottom: 16px;
+}
+
+.discovery-card-table {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease-quick), box-shadow var(--dur-fast);
+}
+.discovery-card-table:hover {
+  border-color: color-mix(in oklab, var(--prisma-orange) 30%, var(--border));
+  box-shadow: var(--shadow-card);
+}
+.discovery-card-table.is-down { opacity: 0.7; }
+
+.discovery-card-head {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px 16px;
+}
+.discovery-card-summary {
+  margin-top: 6px;
+  font-size: 13px; line-height: 1.5;
+  color: var(--text-main);
+}
+.discovery-card-toggle {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-sec);
+  font-size: 11.5px;
+  padding: 4px 10px;
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
+  flex-shrink: 0;
+}
+.discovery-card-toggle:hover { border-color: var(--text-sec); color: var(--text-main); }
+
+.discovery-card-detail {
+  padding: 0 16px 12px;
+  border-top: 1px dashed var(--border);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.discovery-card-label {
+  font-size: 10.5px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-sec);
+  font-weight: 600;
+}
+.discovery-card-cols {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.7;
+  padding-top: 10px;
+}
+.discovery-card-cols .discovery-card-label {
+  font-family: var(--font-sans); margin-right: 4px;
+}
+.discovery-card-sample table {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  width: 100%;
+}
+.discovery-card-sample th {
+  text-align: left;
+  padding: 4px 8px 6px;
+  color: var(--text-sec);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.discovery-card-sample td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discovery-analyses {
+  padding: 14px 16px;
+  background: linear-gradient(180deg,
+    var(--surface) 0%,
+    color-mix(in oklab, var(--prisma-orange) 4%, var(--surface)) 100%
+  );
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.discovery-chips {
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.discovery-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-main);
+  font-size: 12.5px; font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--dur-fast) var(--ease-quick);
+  max-width: 360px;
+}
+.discovery-chip:hover {
+  border-color: var(--prisma-orange);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card);
+}
+.discovery-chip.picked {
+  background: color-mix(in oklab, var(--prisma-orange) 15%, var(--surface));
+  border-color: var(--prisma-orange);
+  color: var(--text-main);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--prisma-orange) 18%, transparent);
+}
+.discovery-chip i { color: var(--prisma-orange); font-size: 14px; flex-shrink: 0; }
+.discovery-chip-title { display: block; font-weight: 600; }
+.discovery-chip-hint {
+  display: block; margin-top: 1px;
+  font-size: 11px; color: var(--text-sec); font-weight: 400;
+}
+
+.discovery-card-error {
+  padding: 8px 16px;
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
+  color: var(--danger);
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.discovery-actions {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 18px;
+}
+.discovery-counter {
+  margin-right: auto;
+  font-size: 12.5px;
+  color: var(--text-sec);
+}
+
+@media (max-width: 720px) {
+  .discovery-stats { grid-template-columns: repeat(2, 1fr); }
+}
 
 /* ============================================================
    HISTÓRICO
